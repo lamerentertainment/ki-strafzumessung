@@ -15,6 +15,11 @@
         x-show="trefferPks.length !== Object.keys(records).length"> von {{ object_list|length }}</span>)
     </h1>
 
+    <div class="alert alert-info py-2 small d-flex align-items-center gap-2" role="note">
+      <span>Neu: Der <strong>Präjudizenfinder</strong> hilft, vergleichbare Sexualdelikt-Urteile für einen konkreten Fall zu finden.</span>
+      <a class="btn btn-sm btn-primary ms-auto text-nowrap" href="{% url 'praejudizen_finden_sexual' %}">Präjudizen finden</a>
+    </div>
+
     {% include 'database/includes/filterpanel.html' %}
 
     {% include 'database/includes/strafmasshistogramm.html' %}

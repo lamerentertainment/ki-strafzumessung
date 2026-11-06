@@ -99,8 +99,13 @@
         </div>
 
         <div class="row mb-3 mx-1 g-3" id="sci-row">
-            <div class="col-md-5 mx-1 p-4 border rounded bg-light bg-opacity-25 position-relative">
-                <p class="lead">Warum Strafzumessung mit KI?</p>
+            <div class="col-md-5 mx-1 p-4 border rounded position-relative overflow-hidden"
+                 style="background-color: #e8f0fb; border-color: #b6cdee !important;">
+                <span aria-hidden="true"
+                      style="position: absolute; right: 1.2rem; top: 50%; transform: translateY(-50%) rotate(8deg);
+                             font-size: 9rem; line-height: 1; font-weight: 700; color: #0d6efd; opacity: .12;
+                             pointer-events: none; user-select: none; font-family: Georgia, serif;">?</span>
+                <p class="lead position-relative">Warum Strafzumessung mit KI?</p>
                 <a class="stretched-link" href="{% url 'text_warum' %}">
                     lesen
                 </a>

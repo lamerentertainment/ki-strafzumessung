@@ -116,7 +116,7 @@ In `GewaltdeliktUrteil` existiert das Many-to-Many-Feld `besonderheiten`. Folgen
 | **`verminderte Schuldfähigkeit`** | Wenn das Gericht **Art. 19 Abs. 2 StGB** anwendet (psychiatrisches Gutachten, psychische Störung, Intoxikation). | Grad der Verminderung (leicht, mittelgradig) und psychiatrische Diagnose in der Zusammenfassung erwähnen. |
 | **`Verletzung Beschleunigungsgebot`** | Wenn das Gericht eine ungerechtfertigte Verfahrensverzögerung (Art. 5 Abs. 2 StPO) feststellt und die Strafe dafür mindert. | Dauer der Überliegezeit und Umfang der Strafminderung (z.B. *-3 Monate*) festhalten. |
 | **`Versuch`** | Wenn das Hauptdelikt beim Versuch geblieben ist (Art. 22 StGB). **Zwingend:** Lautet der Schuldspruch der Vorinstanz auf Versuch, **muss** `'Versuch'` in `besonderheiten` markiert werden (in Modellen mit `versuch`-Boolean zusätzlich dort auf `True`). |
-| **`jugendlicheR TäterIn`** | Wenn Jugendstrafrecht oder besondere Bestimmungen für junge Erwachsene (Art. 61 StGB) greifen. | In der Zusammenfassung erläutern. |
+| **`jugendlicheR TäterIn`** | Wenn der Täter im Tatzeitpunkt bis 24 Jahre alt ist (Jugendstrafrecht sowie junge Erwachsene bis einschliesslich 24 Jahre, auch ohne Anwendung von Art. 61 StGB). | Alter bzw. jugendliches/junges Erwachsenenalter in der Zusammenfassung erläutern. |
 
 > [!IMPORTANT]
 > `besonderheiten` kann in Django **nicht** im Modell-Konstruktor übergeben werden, sondern erst nach dem Speichern via:

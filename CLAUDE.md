@@ -142,9 +142,9 @@ Praktisch heisst das:
 | `hauptdelikt` | exakt einer von: `Betrug`, `Veruntreuung`, `ung. Geschäftsbesorgung`, `betr. Missbrauch DVA`, `Diebstahl`, `Sachbeschädigung` — dasjenige Delikt, auf das die Vorinstanz die **Einsatzstrafe** abgestützt hat |
 | `hauptsanktion` | `'0'` Freiheitsstrafe, `'1'` Geldstrafe, `'2'` Busse |
 | `vollzug` | `'0'` bedingt, `'1'` teilbedingt, `'2'` unbedingt |
-| `mehrfach` / `gewerbsmaessig` / `bandenmaessig` | beziehen sich nur auf das Hauptdelikt; `mehrfach` nur, wenn der Schuldspruch beim Hauptdelikt ausdrücklich auf »mehrfach« lautet (gewerbsmässig ≠ mehrfach). `gewerbsmaessig` = «gewerbsmässig/qualifizierte Begehungsweise»: bei Veruntreuung Art. 138 Ziff. 2 StGB, bei ungetreuer Geschäftsbesorgung Schuldspruch nach Art. 158 Ziff. 1 Abs. 3 StGB (Bereicherungsabsicht; auch bei Gehilfenschaft dazu oder «teilweise i.V.m. Abs. 3», wenn die Einsatzstrafe auf der qualifizierten Begehung beruht). Art. 158 Ziff. 2 StGB gilt nicht als qualifiziert (Nutzerentscheid 22.10.2026) |
+| `mehrfach` / `gewerbsmaessig` / `bandenmaessig` | beziehen sich nur auf das Hauptdelikt; `mehrfach` nur, wenn der Schuldspruch beim Hauptdelikt ausdrücklich auf »mehrfach« lautet (gewerbsmässig ≠ mehrfach) **oder** das Dispositiv mehrere Schuldsprüche bzw. Einzeltaten zum Hauptdelikt ausdrücklich aufzählt (eigene Ziffern 1.1/1.2…, «in zehn Anklagepunkten», mehrere AKS-Ziffern; BE-Praxis, Nutzerentscheid 11.11.2026). Nicht mehrfach: blosse Tatvarianten derselben Menge (z.B. Spiegelstriche «Erwerb»/«Veräussern»), Wiederholungen nur im Sachverhalt («unter ca. 10 Malen»), «mehrfach» nur bei einem Nebendelikt. Grenzfälle in `bemerkungen` begründen. `gewerbsmaessig` = «gewerbsmässig/qualifizierte Begehungsweise»: bei Veruntreuung Art. 138 Ziff. 2 StGB, bei ungetreuer Geschäftsbesorgung Schuldspruch nach Art. 158 Ziff. 1 Abs. 3 StGB (Bereicherungsabsicht; auch bei Gehilfenschaft dazu oder «teilweise i.V.m. Abs. 3», wenn die Einsatzstrafe auf der qualifizierten Begehung beruht). Art. 158 Ziff. 2 StGB gilt nicht als qualifiziert (Nutzerentscheid 22.10.2026) |
 | `deliktssumme` | Deliktsbetrag des Hauptdelikts, d.h. nur der für die Einsatzstrafe massgebende Betrag (subsidiär Gesamtdeliktssumme) |
-| `freiheitsstrafe_in_monaten` / `anzahl_tagessaetze` | wird mit dem neuen Urteil eine Gesamtstrafe zusammen mit einer widerrufenen früheren Strafe gebildet, nur die neu ausgesprochene Grundstrafe erfassen; ebenso bei einer Zusatzstrafe (Art. 49 Abs. 2 StGB) nur die Strafe für die nach dem früheren Urteil begangenen Taten (falls nicht separat beziffert, proportional herleiten und in `bemerkungen` begründen) |
+| `freiheitsstrafe_in_monaten` / `anzahl_tagessaetze` | wird mit dem neuen Urteil eine Gesamtstrafe zusammen mit einer widerrufenen früheren Strafe gebildet, nur die neu ausgesprochene Grundstrafe erfassen; ebenso bei einer Zusatzstrafe (Art. 49 Abs. 2 StGB) nur die Strafe für die nach dem früheren Urteil begangenen Taten (falls nicht separat beziffert, proportional herleiten und in `bemerkungen` begründen). Ist die mit einer widerrufenen Strafe gebildete Gesamtstrafe nicht aufgeschlüsselt, die neue Strafe als Gesamtstrafe minus widerrufene Strafe schätzen und die Rechnung in `bemerkungen` festhalten (Nutzerentscheid 12.11.2026). Bei Hauptsanktion Freiheitsstrafe ist `anzahl_tagessaetze` immer `0`; eine zusätzlich ausgesprochene Geldstrafe (meist für Nebendelikte) nur in `bemerkungen`/`zusammenfassung` festhalten (Nutzerentscheid 11.11.2026, gilt für alle Deliktsmodelle) |
 | `vorbestraft_einschlaegig` | darf nur `True` sein, wenn `vorbestraft` auch `True` ist |
 | `private_geschaedigte` | `'ja'` / `'nein'` / `'unbekannt'` (Default) — ob durch das Hauptdelikt (als Ganzes, bei mehrfacher Begehung alle Einzeltaten) Privatpersonen in ihrem Vermögen geschädigt wurden; `'nein'` nur, wenn ausschliesslich Staat/juristische Personen geschädigt wurden |
 | `besonderheiten` / `kurzsachverhalt` / `bemerkungen` | wie bei `BetmUrteil` (Abschnitt 8); `besonderheiten` nach `save()` per `.set([...])`; `'Gehilfenschaft'` vergeben, wenn der Schuldspruch auf Gehilfenschaft (Art. 25 StGB) zum Hauptdelikt lautet |
@@ -170,6 +170,15 @@ Gesetzesartikel: Zwei separate Schuldsprüche nach demselben Artikel (z.B. Art. 
 Abs. 2 und Abs. 3 StGB) zählen je einzeln, ebenso ein separater Schuldspruch nach dem Artikel
 des Hauptdelikts (z.B. einfacher oder versuchter Betrug neben dem gewerbsmässigen Betrug,
 versuchter Diebstahl neben dem mehrfachen Diebstahl). Nutzerentscheid vom 10.10.2026.
+Massgebend ist die Gliederung des Dispositivs, nicht die Zahl der zitierten Buchstaben/Absätze
+(Nutzerentscheid 11.11.2026): Eine zusammengefasste Tatbezeichnung mit mehreren Tatvarianten
+zählt einmal (z.B. «entrée et séjour illégaux (art. 115 al. 1 let. a et b LEI)», «infraction à
+l'art. 115 al. 1 let. a et b», «Vergehen gegen das AuG (Art. 115 Abs. 1 lit. a und b)»). Eigenständig
+benannte Schuldsprüche zählen je einzeln, also eigene Ziffern oder, bei einsätzigen Dispositiven
+(GE/VD/FR/TI/BS), eigene Tatbezeichnungen wie «der rechtswidrigen Einreise und des rechtswidrigen
+Aufenthalts» bzw. «d'entrée illégale et de séjour illégal», ebenso Geldwäscherei Ziff. 2.1 und 2.2 als
+eigene Ziffern. Grenzfälle in `bemerkungen` begründen. Ein Schuldspruch im Plural (z.B. «vols», «injures», «brigandages») gilt als ausdrücklich mehrfach
+(+1); Begründung in `bemerkungen` (Nutzerentscheid 12.11.2026).
 
 Verbrechen/Vergehen-Einstufung anhand der Strafandrohung im Gesetzestext prüfen
 (nicht raten) — z.B. Art. 146/165/251 StGB (Höchststrafe 5 Jahre) = Verbrechen,
@@ -188,6 +197,13 @@ from database.models import Urteil
 print(Urteil.objects.filter(fall_nr__icontains='<FALL_NR>').count())
 "
 ```
+
+**Gleiche Person, gleiches Urteil (Nutzerentscheid 11.11.2026):** Mitbeschuldigte dürfen je einzeln
+erfasst werden (Fall-Nr. mit Suffix, z.B. `SB120242a`/`b`, `(B1)`/`(B2)`). Betrifft ein zweiter Eintrag dasselbe
+Urteil und dieselbe Person, ist er zu löschen. Der Duplikat-Check muss deshalb auch über `url_link`
+laufen (ohne `#…`, `/dok/` = `/docs/`) und abweichende Schreibweisen der Fall-Nr. abdecken (BE: `SK 19 207` =
+`SK 2019 207`), nicht nur `fall_nr__icontains`. Am 11.11.2026 wurden 15 solche BE-Doppel aus einem Import vom
+9.10.2026 gelöscht.
 
 **Duplikate (Erstinstanz vs. Obergericht):** Auf Publikationsplattformen (wie `gerichte-zh.ch`) werden zunehmend auch erstinstanzliche Urteile veröffentlicht. Liegt für denselben Fall sowohl das erstinstanzliche als auch das zweitinstanzliche Urteil vor (oder ist der Fall schon als OG-Urteil `SB...` erfasst): **Stets das erstinstanzliche Urteil (`DG...`, `GG...`) als Originalquelle bevorzugen.** Begründung: Das erstinstanzliche Gericht verfügt über die **volle Kognition bei der Strafzumessung** und unterliegt **keinem Verschlechterungsverbot** (Art. 391 Abs. 2 StPO / *reformatio in peius*); die Strafzumessung ist dort regelmässig ausführlicher und unverfälschter. Der OG-Eintrag wird gelöscht, und der weitere Instanzenzug wird in den `bemerkungen` sowie der `zusammenfassung` des erstinstanzlichen Eintrags festgehalten.
 
@@ -281,8 +297,12 @@ Vorinstanz-Logik (Abschnitt 3). Vor dem Insert immer `fall_nr` auf Duplikate pr�
   abgegeben (z.B. an Zwischenhändler oder in grösseren Mengen pro Verkauf), ist stattdessen
   "Handel" die richtige Rolle — unabhängig davon, ob insgesamt nur kleine Gesamtmengen
   betroffen sind.
-- `deliktsertrag` = Erlös/Vermögensvorteil aus dem Handel (subsidiär die vom Gericht
-  festgesetzte Ersatzforderung, falls kein expliziter Ertrag beziffert wird).
+- `deliktsertrag` (Rangfolge, Nutzerentscheid 11.11.2026): (1) Gewinn bzw. der dem Täter
+  selbst zugeflossene Vorteil (Marge, Kurier-/Fixlohn, versprochener Lohn); (2) subsidiär der
+  Umsatz, dann in `bemerkungen` als «Umsatz» kennzeichnen; (3) subsidiär die vom Gericht
+  festgesetzte Ersatzforderung. Bei Kurieren/Angestellten einer Organisation zählt der Lohn,
+  nicht der an die Organisation weitergeleitete Umsatz. Fremdwährung umrechnen und Kurs in
+  `bemerkungen` angeben.
 - `deliktsdauer_in_monaten` = Zeitraum der (Haupt-)Deliktsbegehung gemäss Sachverhalt.
 - `nebenverurteilungsscore`-Berechnung identisch zu `Urteil` (Abschnitt 4), bezogen auf
   alle Schuldsprüche ausser dem Hauptdelikt (z.B. weitere BetmG-Tatbestände, HMG-Vergehen).
@@ -330,6 +350,10 @@ Vorinstanz-Logik (Abschnitt 3). Vor dem Insert immer `fall_nr` auf Duplikate pr�
   Abs. 1 StGB (Sexual- und Nebendelikte gleichzeitig beurteilt) wird als ausgesprochene Gesamtstrafe
   erfasst; die Nebendelikte stehen im `deliktsscore_uebrige_delikte`. Wird dagegen die Strafe eines
   früheren Urteils hinzugezogen (Zusatzstrafe, Art. 49 Abs. 2 StGB), nur die Strafe für die neu beurteilten Taten erfassen.
+- **`mehrfach` bei Sexualdelikten (Nutzerentscheid 12.11.2026):** Abweichend von Abschnitt 4 genügt es für
+  `hauptdelikt_mehrfachbegehung` bzw. die Katalogwerte «…, mehrfach», wenn der Sachverhalt eine wiederholte
+  Tatbegehung beschreibt, auch wenn das Dispositiv nicht ausdrücklich auf «mehrfach» lautet (typisch Romandie).
+  Grenzfall in `bemerkungen` festhalten.
 - **Nationalität bei Flüchtlingen:** Flüchtlinge sind zwingend ausländischer Herkunft (`nationalitaet='1'`).
 - **`Verletzung Beschleunigungsgebot`:** Nur setzen, wenn die Strafminderung in der erfassten (Vorinstanz-)Strafe
   enthalten ist. Prüfen, ob das Gericht von einer Verletzung im Rechtsmittelverfahren oder im Verfahren insgesamt

@@ -236,9 +236,12 @@ BESONDERHEITEN_FRAGEN = {
     },
     "jugendlicheR TäterIn": {
         "schritt": "taeter",
-        "frage": "War der Täter zur Tatzeit sehr jung (junger Erwachsener)?",
+        "frage": "War der Täter zur Tatzeit höchstens 24 Jahre alt?",
         "text": "Ein junges Alter des Täters kann sich bei der Täterkomponente strafmindernd "
-        "auswirken.",
+        "auswirken. In der Datenbank gilt als «jugendlicheR TäterIn», wer zur Tatzeit "
+        "höchstens 24 Jahre alt war – also Jugendliche und junge Erwachsene, auch wenn das "
+        "Gericht keine Massnahme für junge Erwachsene (Art. 61 StGB) angeordnet hat. Massgebend "
+        "ist das Alter bei der Tat, nicht beim Urteil.",
     },
     "Verletzung Beschleunigungsgebot": {
         "schritt": "taeter",

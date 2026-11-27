@@ -1289,6 +1289,7 @@ class PraejudizenFindenKonkursTest(TestCase):
         antwort = self.client.get(reverse("praejudizen_finden_konkurs"))
         self.assertEqual(antwort.status_code, 200)
         self.assertContains(antwort, "praejudizfinder_konkurs.js")
+        self.assertContains(antwort, "Link zum Teilen kopieren")
         urteile = {u["fall_nr"]: u for u in antwort.context["urteile"]}
         self.assertEqual(urteile["SB250001"]["weitere_artikel"], ["166"])
         self.assertEqual(urteile["SB250001"]["einsatz_artikel"], "165")

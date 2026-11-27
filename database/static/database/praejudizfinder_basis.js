@@ -51,6 +51,81 @@ const PF_BASIS_GEWICHTE = {
 };
 
 /*
+ * Teilen per Link: Die Antworten (this.a) stehen im Fragment der URL
+ * (#a=<base64url-JSON>). Das Fragment wird nicht an den Server geschickt, die
+ * Sachverhaltsangaben bleiben also im Link. Gespeichert werden nur die
+ * Antworten, nicht die Trefferliste: Wer den Link öffnet, sieht das Ergebnis
+ * auf dem aktuellen Datenbestand, inkl. inzwischen neu erfasster Urteile.
+ */
+const PF_LINK_PRAEFIX = "#a=";
+
+function pfBase64urlKodieren(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binaer = "";
+  bytes.forEach((b) => (binaer += String.fromCharCode(b)));
+  return btoa(binaer).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function pfBase64urlDekodieren(text) {
+  const binaer = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
+  return new TextDecoder().decode(Uint8Array.from(binaer, (z) => z.charCodeAt(0)));
+}
+
+// Nur Antworten, die vom Ausgangszustand abweichen, kommen in den Link
+function pfAntwortenKodieren(antworten, leer, anzahlTreffer) {
+  const abweichend = {};
+  for (const [feld, wert] of Object.entries(antworten)) {
+    if (JSON.stringify(wert) !== JSON.stringify(leer[feld])) abweichend[feld] = wert;
+  }
+  const nutzlast = { v: 1, d: new Date().toISOString().slice(0, 10), a: abweichend };
+  if (anzahlTreffer !== 10) nutzlast.n = anzahlTreffer;
+  return pfBase64urlKodieren(JSON.stringify(nutzlast));
+}
+
+/*
+ * Liest geteilte Antworten aus dem Fragment. Übernommen werden nur Felder,
+ * die die Komponente kennt und deren Typ passt; ein beschädigter oder
+ * veralteter Link führt so zu einem leeren bzw. teilweise ausgefüllten Fall
+ * statt zu einem Fehler.
+ */
+function pfAntwortenAusLink(hash, leer) {
+  if (!hash || !hash.startsWith(PF_LINK_PRAEFIX)) return null;
+  let nutzlast;
+  try {
+    nutzlast = JSON.parse(pfBase64urlDekodieren(hash.slice(PF_LINK_PRAEFIX.length)));
+  } catch (e) {
+    return null;
+  }
+  if (!nutzlast || typeof nutzlast.a !== "object" || nutzlast.a === null) return null;
+  const antworten = leer;
+  const istObjekt = (w) => w !== null && typeof w === "object" && !Array.isArray(w);
+  // Zahlenfelder liefert x-model je nach Eingabe als Zahl oder als Text
+  const skalar = (w) => (typeof w === "number" || typeof w === "string" ? "skalar" : typeof w);
+  for (const [feld, wert] of Object.entries(nutzlast.a)) {
+    if (!(feld in leer)) continue;
+    const vorgabe = leer[feld];
+    const passt =
+      wert === null ||
+      vorgabe === null ||
+      (Array.isArray(vorgabe) ? Array.isArray(wert) : istObjekt(vorgabe) ? istObjekt(wert) : skalar(wert) === skalar(vorgabe));
+    if (passt) antworten[feld] = wert;
+  }
+  const n = parseInt(nutzlast.n, 10);
+  return {
+    antworten,
+    anzahlTreffer: n > 0 && n <= 1000 ? n : 10,
+    datum: /^\d{4}-\d{2}-\d{2}$/.test(nutzlast.d || "") ? nutzlast.d : null,
+  };
+}
+
+// Wird ein geteilter Link in einem Tab geöffnet, in dem die Seite schon offen
+// ist, ändert sich nur das Fragment und der Browser lädt nicht neu: dann neu
+// laden, damit die Komponente die Antworten aus dem Link übernimmt
+window.addEventListener("hashchange", () => {
+  if (window.location.hash.startsWith(PF_LINK_PRAEFIX)) window.location.reload();
+});
+
+/*
  * Erzeugt eine Alpine-Komponente aus Basis und deliktspezifischem Teil.
  * Zusammengeführt wird über Property-Deskriptoren statt Spread, weil Spread
  * die Getter (treffer, kennzahlen, ...) einmalig auswerten und damit ihre
@@ -62,6 +137,16 @@ function praejudizfinderKomponente(spezifisch) {
     Object.defineProperties(komponente, Object.getOwnPropertyDescriptors(praejudizfinderBasis(schritteId, urteileId)));
     Object.defineProperties(komponente, Object.getOwnPropertyDescriptors(spezifisch()));
     komponente.a = komponente.leereAntworten();
+    const geteilt = pfAntwortenAusLink(window.location.hash, komponente.leereAntworten());
+    if (geteilt) {
+      komponente.a = geteilt.antworten;
+      komponente.anzahlTreffer = geteilt.anzahlTreffer;
+      komponente.geteiltAm = geteilt.datum || "";
+      komponente.schritt = komponente.schritte.length - 1;
+      // Fragment entfernen: Ändert der Empfänger Antworten, soll die
+      // Adresszeile keinen veralteten Stand mehr zeigen
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
     return komponente;
   };
 }
@@ -79,6 +164,11 @@ function praejudizfinderBasis(schritteId, urteileId) {
     // Aufgeklappte Ergebniskarten und nachgeladene Zusammenfassungen, je pk
     offeneKarten: {},
     zusammenfassungen: {},
+    // Teilen per Link: Datum eines geöffneten Links (null = nicht aus Link),
+    // Rückmeldung zum Kopieren und Link zum manuellen Kopieren (Fallback)
+    geteiltAm: null,
+    linkStatus: "",
+    linkManuell: "",
 
     // --- Navigation -----------------------------------------------------------
 
@@ -109,6 +199,35 @@ function praejudizfinderBasis(schritteId, urteileId) {
       this.a = this.leereAntworten();
       this.anzahlTreffer = 10;
       this.schritt = 0;
+      this.geteiltAm = null;
+      this.linkStatus = "";
+      this.linkManuell = "";
+    },
+
+    // --- Teilen per Link -------------------------------------------------------
+
+    get teilenLink() {
+      const kodiert = pfAntwortenKodieren(this.a, this.leereAntworten(), this.anzahlTreffer);
+      return window.location.origin + window.location.pathname + PF_LINK_PRAEFIX + kodiert;
+    },
+    get geteiltAmAnzeige() {
+      if (!this.geteiltAm) return "";
+      const [j, m, t] = this.geteiltAm.split("-");
+      return `${parseInt(t, 10)}.${parseInt(m, 10)}.${j}`;
+    },
+    async linkKopieren() {
+      const link = this.teilenLink;
+      this.linkManuell = "";
+      try {
+        await navigator.clipboard.writeText(link);
+        this.linkStatus = "kopiert";
+        setTimeout(() => (this.linkStatus = ""), 4000);
+      } catch (e) {
+        // Ohne Zwischenablage-Zugriff (z.B. http ohne localhost) den Link
+        // zum manuellen Kopieren anzeigen
+        this.linkStatus = "";
+        this.linkManuell = link;
+      }
     },
 
     // --- Antworten ------------------------------------------------------------

@@ -5,7 +5,29 @@ Die Deliktszeile je Treffer liefert trefferZeile() der spezifischen Komponente.
 {% endcomment %}
 {# ================= 8. Ergebnis ================= #}
 <section x-show="aktuellerKey === 'ergebnis'" x-cloak>
-  <h2 class="h5">Die ähnlichsten Urteile</h2>
+  <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2">
+    <h2 class="h5 mb-0">Die ähnlichsten Urteile</h2>
+    <div class="d-flex align-items-center gap-2">
+      <span class="small text-success" x-show="linkStatus === 'kopiert'" x-transition.opacity role="status">
+        <i class="bi bi-check2"></i> Link kopiert
+      </span>
+      <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" @click="linkKopieren()"
+              data-tt="Kopiert einen Link mit Ihren Antworten, z.B. zum Verschicken per E-Mail.&#10;Wer ihn öffnet, sieht das Ergebnis auf dem dann aktuellen Datenbestand, inkl. inzwischen neu erfasster Urteile.&#10;Die Angaben stehen nur im Link und werden nicht auf dem Server gespeichert.">
+        <i class="bi bi-link-45deg"></i> Link zum Teilen kopieren
+      </button>
+    </div>
+  </div>
+  <div class="input-group input-group-sm mb-2" x-show="linkManuell" x-cloak>
+    <span class="input-group-text">Link</span>
+    <input type="text" class="form-control" readonly :value="linkManuell" @focus="$event.target.select()"
+           aria-label="Link zum Teilen, bitte manuell kopieren">
+  </div>
+  <div class="alert alert-info py-2 small" x-show="geteiltAm !== null" x-cloak role="note">
+    <i class="bi bi-link-45deg"></i>
+    Dieses Ergebnis wurde über einen geteilten Link geöffnet<span x-show="geteiltAm"> (Link vom <span x-text="geteiltAmAnzeige"></span>)</span>.
+    Es beruht auf den Antworten aus dem Link und dem heutigen Datenbestand; seither neu erfasste Urteile sind berücksichtigt.
+    Sie können die Sachverhalts-Eckwerte Ihres Falls über die Antwort-Schritte oben anpassen.
+  </div>
   <p class="pf-hinweis">
     Die Ähnlichkeit gibt an, wie weit ein Urteil mit Ihren Antworten übereinstimmt; nicht
     beantwortete Fragen fliessen nicht ein. {{ gewichtung }}

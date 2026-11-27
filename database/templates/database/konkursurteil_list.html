@@ -20,6 +20,11 @@
       und die Konkursdelikte nur asperiert werden; Einzelstrafen und Zuschläge stehen in der Spalte «Asperiert».
     </p>
 
+    <div class="alert alert-info py-2 small d-flex align-items-center gap-2" role="note">
+      <span>Neu: Der <strong>Präjudizenfinder</strong> hilft, vergleichbare Konkursdelikt-Urteile für einen konkreten Fall zu finden.</span>
+      <a class="btn btn-sm btn-primary ms-auto text-nowrap" href="{% url 'praejudizen_finden_konkurs' %}">Präjudizen finden</a>
+    </div>
+
     {% include 'database/includes/filterpanel.html' %}
 
     {% include 'database/includes/strafmasshistogramm.html' %}

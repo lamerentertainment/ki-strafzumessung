@@ -1,0 +1,294 @@
+{% extends './base.html' %}
+{% load static %}
+
+{% block alpine_komponenten %}
+  <script defer src="{% static 'database/praejudizfinder_basis.js' %}"></script>
+  <script defer src="{% static 'database/praejudizfinder_konkurs.js' %}"></script>
+{% endblock alpine_komponenten %}
+
+{% block body %}
+  {{ schritte|json_script:"pf-schritte" }}
+  {{ urteile|json_script:"pf-urteile" }}
+
+  <div class="col-12 praejudizfinder" x-data="praejudizfinder('pf-schritte', 'pf-urteile')">
+    <h1 class="h3">Präjudizen finden – Konkursdelikte</h1>
+    <p class="text-body-secondary mb-3">
+      Beantworten Sie Schritt für Schritt die Fragen zu Ihrem Fall (Art. 163–169 StGB). Jede Frage lässt sich mit
+      <em>weiss nicht / nicht relevant</em> überspringen. Am Schluss erhalten Sie die ähnlichsten
+      Urteile aus der Datenbank ({{ urteile|length }} Konkursdelikt-Urteile).
+
+      Jede Frage trägt eine Anzahl <strong>Vergleichspunkte</strong>, die nach Ermessen festgelegt ist
+      (insgesamt <span x-text="gesamtPunkte"></span> Punkte); bei jeder Frage steht, wie die Punkte
+      vergeben werden. Die Ähnlichkeit eines Urteils ist der Anteil der erreichten an den möglichen
+      Punkten der beantworteten Fragen.
+    </p>
+
+    {% include 'database/includes/praejudizfinder_schrittleiste.html' %}
+
+    <div class="row g-4">
+      <div class="col-lg-8">
+
+        {# ================= 1. Einsatzdelikt ================= #}
+        <section x-show="aktuellerKey === 'hauptdelikt'">
+          <h2 class="h5">Welches Delikt trägt die Einsatzstrafe?</h2>
+          <p class="pf-hinweis">
+            Das <strong>Einsatzdelikt</strong> ist das schwerste Delikt, für das das Gericht die
+            Einsatzstrafe bildet; alle übrigen Schuldsprüche werden dazu asperiert (Art. 49 StGB).
+            Alle Konkursdelikte setzen voraus, dass über den Schuldner der Konkurs eröffnet oder ein
+            Verlustschein ausgestellt wurde (ausser Art. 169 StGB). Verwandte Konkursdelikte gelten bei der
+            Suche als teilweise übereinstimmend.
+          </p>
+          {% include 'database/includes/praejudizfinder_gewichtung.html' with k="'hauptdelikt'" %}
+
+          <h3 class="h6 text-uppercase text-body-secondary mt-3">Konkursdelikt als Einsatzdelikt</h3>
+          <div class="row g-2 mb-3">
+            <template x-for="d in s.hauptdelikte" :key="d.value">
+              <div class="col-md-6">
+                <button type="button" class="pf-karte w-100 text-start h-100"
+                        :class="a.hauptdelikt === d.value && 'pf-karte-aktiv'"
+                        @click="hauptdeliktWaehlen(d.value)">
+                  <div class="d-flex justify-content-between align-items-start gap-2">
+                    <span class="fw-semibold"><span x-text="'Art. ' + d.artikel"></span> – <span x-text="d.titel"></span></span>
+                    <span class="badge rounded-pill text-bg-light border flex-shrink-0"
+                          x-text="d.anzahl + (d.anzahl === 1 ? ' Urteil' : ' Urteile')"></span>
+                  </div>
+                  <div class="small mt-1" x-text="d.text"></div>
+                  <div class="small text-body-secondary mt-1" x-show="d.strafrahmen">
+                    <i class="bi bi-bar-chart-steps"></i> <span x-text="d.strafrahmen"></span>
+                  </div>
+                </button>
+              </div>
+            </template>
+          </div>
+
+          <h3 class="h6 text-uppercase text-body-secondary mt-3">Anderes Delikt als Einsatzdelikt</h3>
+          <button type="button" class="pf-karte w-100 text-start mb-2"
+                  :class="a.hauptdelikt === s.einsatz_uebriges && 'pf-karte-aktiv'"
+                  @click="hauptdeliktWaehlen(s.einsatz_uebriges)">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+              <span class="fw-semibold">Anderes Delikt, Konkursdelikte nur asperiert</span>
+              <span class="badge rounded-pill text-bg-light border flex-shrink-0"
+                    x-text="s.einsatz_uebriges_anzahl + (s.einsatz_uebriges_anzahl === 1 ? ' Urteil' : ' Urteile')"></span>
+            </div>
+            <div class="small mt-1" x-text="s.einsatz_uebriges_text"></div>
+          </button>
+          <div x-show="istUebriges" x-collapse>
+            <p class="small mb-1">Welches Delikt trägt die Einsatzstrafe? (optional)</p>
+            <div class="d-flex flex-wrap gap-2 mb-2">
+              <template x-for="x in s.uebriges_artikel" :key="x.value">
+                <button type="button" class="btn btn-sm"
+                        :class="a.uebrigesArtikel === x.value ? 'btn-primary' : 'btn-outline-primary'"
+                        @click="waehlen('uebrigesArtikel', x.value)">
+                  <span x-text="x.label"></span> <span class="badge text-bg-light border" x-text="x.anzahl"></span>
+                </button>
+              </template>
+            </div>
+          </div>
+        </section>
+
+        {# ================= 2. Tatbegehung ================= #}
+        <section x-show="aktuellerKey === 'tat'" x-cloak>
+          <template x-if="istUebriges">
+            <div class="alert alert-light border small mb-4">
+              <i class="bi bi-info-circle"></i>
+              Die Fragen zu Mehrfachbegehung, Deliktssumme und -dauer entfallen: Sie beziehen sich auf das
+              Einsatzdelikt, das hier kein Konkursdelikt ist.
+            </div>
+          </template>
+          <div x-show="istKonkursEinsatz || !a.hauptdelikt">
+            <h2 class="h5">Wurde das Einsatzdelikt einmal oder mehrfach begangen?</h2>
+            <p class="pf-hinweis">
+              «Mehrfach» bedeutet, dass der Schuldspruch ausdrücklich auf mehrfache Begehung lautet, z.B. wegen
+              mehrerer Vermögensverschiebungen oder Misswirtschaft in mehreren Gesellschaften.
+            </p>
+            {% include 'database/includes/praejudizfinder_gewichtung.html' with k="'mehrfach'" %}
+            <div class="d-flex flex-wrap gap-2 mb-4">
+              <button type="button" class="btn" :class="a.mehrfach === 'nein' ? 'btn-primary' : 'btn-outline-primary'"
+                      @click="waehlen('mehrfach', 'nein')">einmalig</button>
+              <button type="button" class="btn" :class="a.mehrfach === 'ja' ? 'btn-primary' : 'btn-outline-primary'"
+                      @click="waehlen('mehrfach', 'ja')">mehrfach</button>
+            </div>
+
+            <div x-show="kriteriumAktiv('deliktssumme')" x-collapse>
+              <h2 class="h5">Wie hoch war die Deliktssumme?</h2>
+              <p class="pf-hinweis" x-text="s.deliktssumme_text"></p>
+              {% include 'database/includes/praejudizfinder_gewichtung.html' with k="'deliktssumme'" %}
+              <div class="input-group mb-4" style="max-width: 14rem">
+                <span class="input-group-text">CHF</span>
+                <input type="number" min="0" class="form-control" x-model="a.deliktssumme"
+                       placeholder="z.B. 100000" aria-label="Deliktssumme in Franken">
+              </div>
+            </div>
+
+            <h2 class="h5">Wie lange dauerte die Tatbegehung?</h2>
+            <p class="pf-hinweis" x-text="s.deliktsdauer_text"></p>
+            {% include 'database/includes/praejudizfinder_gewichtung.html' with k="'deliktsdauer'" %}
+            <div class="input-group mb-4" style="max-width: 14rem">
+              <input type="number" min="1" class="form-control" x-model="a.deliktsdauer"
+                     placeholder="z.B. 12" aria-label="Deliktsdauer in Monaten">
+              <span class="input-group-text">Monate</span>
+            </div>
+          </div>
+
+          <h2 class="h5">Auf wie viele Gesellschaften bezieht sich der Vorwurf?</h2>
+          <p class="pf-hinweis">Relevant vor allem bei Misswirtschaft und Buchführungsdelikten, die je Gesellschaft begangen werden.</p>
+          {% include 'database/includes/praejudizfinder_gewichtung.html' with k="'anzahl_gesellschaften'" %}
+          <input type="number" min="1" class="form-control" style="max-width: 10rem"
+                 x-model="a.anzahlGesellschaften" placeholder="z.B. 1" aria-label="Anzahl Gesellschaften">
+        </section>
+
+        {# ================= 3. Weitere Konkursdelikte ================= #}
+        <section x-show="aktuellerKey === 'weitere'" x-cloak>
+          <h2 class="h5">Wurde der Täter neben dem Einsatzdelikt wegen weiterer Konkursdelikte verurteilt?</h2>
+          <p class="pf-hinweis">
+            Weitere Konkursdelikte werden zur Einsatzstrafe asperiert, d.h. mit einem Zuschlag erfasst
+            (Art. 49 Abs. 1 StGB). Typisch ist die Kombination von Misswirtschaft (Art. 165) und
+            Unterlassung der Buchführung (Art. 166). Übereinstimmende Artikel erhöhen die Ähnlichkeit.
+          </p>
+          {% include 'database/includes/praejudizfinder_gewichtung.html' with k="'weitere'" %}
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            <button type="button" class="btn" :class="a.weitereFrage === 'nein' ? 'btn-primary' : 'btn-outline-primary'"
+                    @click="waehlen('weitereFrage', 'nein')">nein</button>
+            <button type="button" class="btn" :class="a.weitereFrage === 'ja' ? 'btn-primary' : 'btn-outline-primary'"
+                    @click="waehlen('weitereFrage', 'ja')">ja</button>
+          </div>
+          <div x-show="a.weitereFrage === 'ja'" x-collapse>
+            <div class="row g-2 mb-4">
+              <template x-for="w in s.weitere_konkursdelikte" :key="w.value">
+                <div class="col-md-6">
+                  <button type="button" class="pf-karte w-100 text-start h-100"
+                          :class="a.weitere.includes(w.value) && 'pf-karte-aktiv'"
+                          @click="weitereUmschalten(w.value)">
+                    <div class="fw-semibold" x-text="w.label"></div>
+                    <div class="small" x-text="w.text"></div>
+                  </button>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <div x-show="betrifftBuchfuehrung" x-collapse>
+            <h2 class="h5">Fehlte die Buchhaltung ganz oder war sie nur mangelhaft?</h2>
+            <p class="pf-hinweis">
+              Bei Art. 166 StGB wiegt das gänzliche Fehlen der Buchführung schwerer als eine unvollständige
+              oder mangelhafte Buchhaltung.
+            </p>
+            {% include 'database/includes/praejudizfinder_gewichtung.html' with k="'buchfuehrung'" %}
+            <div class="d-flex flex-wrap gap-2">
+              <button type="button" class="btn" :class="a.buchfuehrung === 'fehlt' ? 'btn-primary' : 'btn-outline-primary'"
+                      @click="waehlen('buchfuehrung', 'fehlt')">fehlt ganz</button>
+              <button type="button" class="btn" :class="a.buchfuehrung === 'mangelhaft' ? 'btn-primary' : 'btn-outline-primary'"
+                      @click="waehlen('buchfuehrung', 'mangelhaft')">unvollständig/mangelhaft</button>
+            </div>
+          </div>
+        </section>
+
+        {# ================= 4. Täter & Umstände ================= #}
+        <section x-show="aktuellerKey === 'umstaende'" x-cloak>
+          <h2 class="h5">In welcher Stellung handelte der Täter?</h2>
+          <p class="pf-hinweis">
+            Die Konkursdelikte sind Sonderdelikte des Schuldners. Handelt eine Gesellschaft, wird das Delikt
+            dem Organ zugerechnet (Art. 29 StGB). Organ und faktisches Organ gelten bei der Suche als
+            teilweise übereinstimmend.
+          </p>
+          {% include 'database/includes/praejudizfinder_gewichtung.html' with k="'taeterstellung'" %}
+          <div class="row g-2 mb-4">
+            <template x-for="t in s.taeterstellungen" :key="t.value">
+              <div class="col-md-6">
+                <button type="button" class="pf-karte w-100 text-start h-100"
+                        :class="a.taeterstellung === t.value && 'pf-karte-aktiv'"
+                        @click="waehlen('taeterstellung', t.value)">
+                  <div class="fw-semibold" x-text="t.label"></div>
+                  <div class="small" x-text="t.text"></div>
+                </button>
+              </div>
+            </template>
+          </div>
+
+          <h2 class="h5">Wurde der Konkurs eröffnet oder ein Verlustschein ausgestellt?</h2>
+          {% include 'database/includes/praejudizfinder_gewichtung.html' with k="'vollstreckungsart'" %}
+          <div class="d-flex flex-wrap gap-2 mb-4">
+            <template x-for="v in s.vollstreckungsarten" :key="v.value">
+              <button type="button" class="btn" :title="v.text"
+                      :class="a.vollstreckungsart === v.value ? 'btn-primary' : 'btn-outline-primary'"
+                      @click="waehlen('vollstreckungsart', v.value)" x-text="v.label"></button>
+            </template>
+          </div>
+
+          <h2 class="h5">Mit welcher Vorsatzform handelte der Täter?</h2>
+          {% include 'database/includes/praejudizfinder_gewichtung.html' with k="'vorsatzform'" %}
+          <div class="row g-2 mb-4">
+            <template x-for="v in s.vorsatzformen" :key="v.value">
+              <div class="col-md-6">
+                <button type="button" class="pf-karte w-100 text-start h-100"
+                        :class="a.vorsatzform === v.value && 'pf-karte-aktiv'"
+                        @click="waehlen('vorsatzform', v.value)">
+                  <div class="fw-semibold" x-text="v.label"></div>
+                  <div class="small" x-text="v.text"></div>
+                </button>
+              </div>
+            </template>
+          </div>
+
+          <h2 class="h5">Aus welchem Beweggrund handelte der Täter?</h2>
+          <p class="pf-hinweis" x-text="s.beweggrund_text"></p>
+          {% include 'database/includes/praejudizfinder_gewichtung.html' with k="'beweggrund'" %}
+          <div class="row g-2 mb-4">
+            <template x-for="v in s.beweggruende" :key="v.value">
+              <div class="col-md-6">
+                <button type="button" class="pf-karte w-100 text-start h-100"
+                        :class="a.beweggrund === v.value && 'pf-karte-aktiv'"
+                        @click="waehlen('beweggrund', v.value)">
+                  <div class="fw-semibold" x-text="v.label"></div>
+                  <div class="small" x-text="v.text"></div>
+                </button>
+              </div>
+            </template>
+          </div>
+
+          <h2 class="h5">Weitere Umstände</h2>
+          <p class="pf-hinweis">Nur bejahen, wenn das Gericht den Umstand ausdrücklich festgestellt hat.</p>
+          <div class="mb-3">
+            <h3 class="h6">Systematisches Vorgehen (Konstrukt/Machenschaften)?</h3>
+            <p class="pf-hinweis small">
+              Planmässiges Vorgehen mit Vertragskonstrukten, neuen Konten oder Gesellschaften statt blosser Falschangabe.
+            </p>
+            {% include 'database/includes/praejudizfinder_gewichtung.html' with k="'konstrukt'" %}
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-sm" :class="a.konstrukt === 'ja' ? 'btn-primary' : 'btn-outline-primary'" @click="waehlen('konstrukt', 'ja')">ja</button>
+              <button type="button" class="btn btn-sm" :class="a.konstrukt === 'nein' ? 'btn-primary' : 'btn-outline-primary'" @click="waehlen('konstrukt', 'nein')">nein</button>
+            </div>
+          </div>
+          <div class="mb-3">
+            <h3 class="h6">Untergeordnete Rolle?</h3>
+            <p class="pf-hinweis small">Der Täter war nicht federführend, sondern nur untergeordnet beteiligt.</p>
+            {% include 'database/includes/praejudizfinder_gewichtung.html' with k="'untergeordnet'" %}
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-sm" :class="a.untergeordnet === 'ja' ? 'btn-primary' : 'btn-outline-primary'" @click="waehlen('untergeordnet', 'ja')">ja</button>
+              <button type="button" class="btn btn-sm" :class="a.untergeordnet === 'nein' ? 'btn-primary' : 'btn-outline-primary'" @click="waehlen('untergeordnet', 'nein')">nein</button>
+            </div>
+          </div>
+          <div class="mb-3">
+            <h3 class="h6">Finanzielle Notlage oder Sucht berücksichtigt?</h3>
+            <p class="pf-hinweis small">Das Gericht hat eine akute Notlage oder Suchterkrankung ausdrücklich verschuldensmindernd berücksichtigt.</p>
+            {% include 'database/includes/praejudizfinder_gewichtung.html' with k="'notlage'" %}
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-sm" :class="a.notlage === 'ja' ? 'btn-primary' : 'btn-outline-primary'" @click="waehlen('notlage', 'ja')">ja</button>
+              <button type="button" class="btn btn-sm" :class="a.notlage === 'nein' ? 'btn-primary' : 'btn-outline-primary'" @click="waehlen('notlage', 'nein')">nein</button>
+            </div>
+          </div>
+        </section>
+
+        {% include 'database/includes/praejudizfinder_uebrige.html' with frage="Wurde der Täter auch wegen anderer Delikte verurteilt?" %}
+
+        {% include 'database/includes/praejudizfinder_taeter.html' with einschlaegig="eine Vorstrafe wegen Betreibungs- oder Konkursdelikten besteht (auch per Strafbefehl)" %}
+
+        {% include 'database/includes/praejudizfinder_ergebnis.html' with gewichtung="Das Einsatzdelikt und die weiteren Konkursdelikte wiegen am schwersten." %}
+
+        {% include 'database/includes/praejudizfinder_navigation.html' %}
+      </div>
+
+      {% include 'database/includes/praejudizfinder_seitenleiste.html' %}
+    </div>
+  </div>
+{% endblock body %}

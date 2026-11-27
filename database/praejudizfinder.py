@@ -1,5 +1,5 @@
 """
-Geführte Präjudiziensuche ("Präjudizen finden") für Sexual- und Gewaltdelikte.
+Geführte Präjudiziensuche ("Präjudizen finden") für Sexual-, Gewalt- und Konkursdelikte.
 
 Die Seite führt Schritt für Schritt durch die strafzumessungsrelevanten
 Merkmale (Hauptdelikt, Tatmittel, Opfer, Tatbegehung, weitere Delikte, Täter)
@@ -9,7 +9,7 @@ Hier stehen nur die Schrittdefinitionen mit ihren Erläuterungen sowie die
 Normalisierung der Urteile in eine schlanke JSON-Struktur. Die eigentliche
 Ähnlichkeitsbewertung geschieht clientseitig (siehe
 ``database/static/database/praejudizfinder_basis.js`` und die deliktspezifischen
-``praejudizfinder_sexual.js``/``praejudizfinder_gewalt.js``), damit jede Antwort
+``praejudizfinder_sexual.js``/``praejudizfinder_gewalt.js``/``praejudizfinder_konkurs.js``), damit jede Antwort
 sofort auf die Trefferzahl durchschlägt, ohne Roundtrip - wie bei den
 Filteransichten (``filterspec.py``).
 """
@@ -22,6 +22,8 @@ from .models import (
     Besonderheiten,
     GewaltdeliktUrteil,
     Hauptdelikt,
+    Konkursdelikt,
+    KonkursdeliktUrteil,
     SexualdeliktUrteil,
     Tatmittel,
     ZusaetzlicheSexualdelikte,
@@ -273,11 +275,14 @@ def _artikel_label(artikel, namen):
 # --- Gemeinsame Teile aller Deliktsarten ----------------------------------------
 
 
-def _besonderheiten_fragen(vorhandene, ausser=()):
-    """Fragen zu den Besonderheiten, soweit sie im Bestand der Deliktsart vorkommen."""
+def _besonderheiten_fragen(vorhandene, ausser=(), zusaetzliche=None):
+    """
+    Fragen zu den Besonderheiten, soweit sie im Bestand der Deliktsart vorkommen.
+    ``zusaetzliche`` sind deliktspezifische Fragen, die nur diese Deliktsart stellt.
+    """
     return [
         {"value": name, **frage}
-        for name, frage in BESONDERHEITEN_FRAGEN.items()
+        for name, frage in {**BESONDERHEITEN_FRAGEN, **(zusaetzliche or {})}.items()
         if name in vorhandene and name not in ausser
     ]
 
@@ -821,3 +826,324 @@ def gewalt_urteile_erstellen():
         }
         for urteil in urteile
     ]
+
+
+# --- Konkursdelikte --------------------------------------------------------------
+#
+# Strafrahmen gemäss Fedlex (SR 311.0), Stand 1.11.2026. Die Konkursdelikte
+# setzen eine objektive Strafbarkeitsbedingung voraus: Konkurseröffnung oder
+# Verlustschein (Art. 166 StGB: nur Verlustschein aus einer Pfändung nach Art. 43
+# SchKG; Art. 169 StGB ohne diese Bedingung).
+
+KONKURS_EINSATZ_UEBRIGES = "uebriges"
+
+KONKURS_HAUPTDELIKT_ERLAEUTERUNGEN = {
+    "163 Ziff. 1, Betrügerischer Konkurs und Pfändungsbetrug": {
+        "titel": "Betrügerischer Konkurs und Pfändungsbetrug (Schuldner)",
+        "text": "Der Schuldner vermindert zum Schaden der Gläubiger sein Vermögen zum Schein: Er schafft "
+        "Vermögenswerte beiseite oder verheimlicht sie, täuscht Schulden vor oder anerkennt "
+        "vorgetäuschte Forderungen. Typisch ist die Verschiebung von Vermögen auf Angehörige oder "
+        "Dritte vor der Zwangsvollstreckung. Vorausgesetzt ist, dass der Konkurs eröffnet oder ein "
+        "Verlustschein ausgestellt wurde.",
+        "strafrahmen": "Freiheitsstrafe bis zu 5 Jahren oder Geldstrafe",
+    },
+    "163 Ziff. 2, Betrügerischer Konkurs und Pfändungsbetrug (Dritter)": {
+        "titel": "Betrügerischer Konkurs und Pfändungsbetrug (Dritter)",
+        "text": "Nicht der Schuldner, sondern ein Dritter nimmt zum Schaden der Gläubiger eine solche "
+        "Handlung vor, z.B. indem er Vermögenswerte des Schuldners entgegennimmt und versteckt.",
+        "strafrahmen": "Freiheitsstrafe bis zu 3 Jahren oder Geldstrafe",
+    },
+    "164 Ziff. 1, Gläubigerschädigung durch Vermögensminderung": {
+        "titel": "Gläubigerschädigung durch Vermögensminderung (Schuldner)",
+        "text": "Der Schuldner vermindert sein Vermögen tatsächlich: Er beschädigt, zerstört oder "
+        "entwertet Vermögenswerte, veräussert sie unentgeltlich oder weit unter Wert oder verzichtet "
+        "ohne sachlichen Grund auf Rechte. Anders als beim betrügerischen Konkurs geht das Vermögen "
+        "wirklich verloren, es wird nicht nur zum Schein verschoben.",
+        "strafrahmen": "Freiheitsstrafe bis zu 5 Jahren oder Geldstrafe",
+    },
+    "164 Ziff. 2, Gläubigerschädigung durch Vermögensminderung (Dritter)": {
+        "titel": "Gläubigerschädigung durch Vermögensminderung (Dritter)",
+        "text": "Ein Dritter nimmt zum Schaden der Gläubiger eine solche Vermögensminderung vor.",
+        "strafrahmen": "Freiheitsstrafe bis zu 3 Jahren oder Geldstrafe",
+    },
+    "165, Misswirtschaft": {
+        "titel": "Misswirtschaft",
+        "text": "Der Schuldner führt durch Misswirtschaft seine Überschuldung oder Zahlungsunfähigkeit "
+        "herbei oder verschlimmert sie, z.B. durch ungenügende Kapitalausstattung, unverhältnismässigen "
+        "Aufwand, gewagte Spekulationen, leichtsinniges Gewähren oder Benützen von Kredit, "
+        "Verschleudern von Vermögenswerten oder arge Nachlässigkeit. Auch die Verschlimmerung der "
+        "Vermögenslage im Bewusstsein der Zahlungsunfähigkeit (Konkursverschleppung) fällt darunter. "
+        "Der auf Pfändung betriebene Schuldner wird nur auf Antrag eines Gläubigers verfolgt.",
+        "strafrahmen": "Freiheitsstrafe bis zu 5 Jahren oder Geldstrafe",
+    },
+    "166, Unterlassung der Buchführung": {
+        "titel": "Unterlassung der Buchführung",
+        "text": "Der Schuldner verletzt seine gesetzliche Pflicht zur ordnungsmässigen Führung und "
+        "Aufbewahrung der Geschäftsbücher oder zur Aufstellung einer Bilanz, sodass sein Vermögensstand "
+        "nicht oder nicht vollständig ersichtlich ist. Die Buchhaltung kann ganz fehlen oder nur "
+        "mangelhaft sein.",
+        "strafrahmen": "Freiheitsstrafe bis zu 3 Jahren oder Geldstrafe",
+    },
+    "167, Bevorzugung eines Gläubigers": {
+        "titel": "Gläubigerbevorzugung",
+        "text": "Der Schuldner bevorzugt im Bewusstsein seiner Zahlungsunfähigkeit einzelne Gläubiger zum "
+        "Nachteil anderer, indem er z.B. nicht verfallene Schulden bezahlt, eine Schuld anders als mit "
+        "üblichen Zahlungsmitteln tilgt oder eine Schuld ohne Verpflichtung sicherstellt.",
+        "strafrahmen": "Freiheitsstrafe bis zu 3 Jahren oder Geldstrafe",
+    },
+    "169, Verfügung über mit Beschlag belegte Vermögenswerte": {
+        "titel": "Verfügung über mit Beschlag belegte Vermögenswerte",
+        "text": "Der Täter verfügt eigenmächtig zum Schaden der Gläubiger über einen amtlich gepfändeten "
+        "oder mit Arrest belegten, amtlich aufgezeichneten oder durch Liquidationsvergleich abgetretenen "
+        "Vermögenswert oder beschädigt ihn. Eine Konkurseröffnung oder ein Verlustschein ist nicht "
+        "vorausgesetzt.",
+        "strafrahmen": "Freiheitsstrafe bis zu 3 Jahren oder Geldstrafe",
+    },
+}
+
+# Nähe zwischen Artikelgruppen (vgl. praejudizfinder_konkurs.js): Vermögensentzug
+# zulasten der Gläubiger (163/164), Zustand des Unternehmens (165/166)
+KONKURS_ARTIKEL_LABELS = {
+    "138": "Veruntreuung",
+    "146": "Betrug",
+    "156": "Erpressung",
+    "158": "Ungetreue Geschäftsbesorgung",
+    "251": "Urkundenfälschung",
+    "303": "Falsche Anschuldigung",
+    "305bis": "Geldwäscherei",
+}
+
+KONKURS_EINSATZ_UEBRIGES_TEXT = (
+    "Beruht die Einsatzstrafe auf einem anderen Delikt, z.B. einem gewerbsmässigen Betrug oder einer "
+    "ungetreuen Geschäftsbesorgung, werden die Konkursdelikte nur asperiert, d.h. mit einem "
+    "Zuschlag auf die Einsatzstrafe erfasst (Art. 49 Abs. 1 StGB). Solche Urteile sind für die "
+    "Praxis zur Asperation der Konkursdelikte aufschlussreich."
+)
+
+KONKURS_DELIKTSSUMME_ERLAEUTERUNG = (
+    "Die Bedeutung hängt vom Hauptdelikt ab: Art. 163 der dem Zugriff der Gläubiger entzogene Wert "
+    "(nicht die Verlustscheinsumme), Art. 164 das entzogene Haftungssubstrat, Art. 165 der "
+    "Verschleppungsschaden, Art. 167 der Bevorzugungsbetrag. Bei Art. 166 gibt es keine Deliktssumme."
+)
+
+KONKURS_DELIKTSDAUER_ERLAEUTERUNG = (
+    "Bei Art. 165 StGB die Dauer der Konkursverschleppung, bei Art. 166 StGB die Dauer der "
+    "Unterlassung der Buchführung, bei den übrigen Konkursdelikten der Zeitraum der Tatbegehung."
+)
+
+KONKURS_VOLLSTRECKUNGSARTEN = [
+    {"value": "Konkurs", "label": "Konkurs", "text": "Über den Schuldner wurde der Konkurs eröffnet."},
+    {
+        "value": "Pfändung/Verlustschein",
+        "label": "Pfändung/Verlustschein",
+        "text": "Gegen den Schuldner wurde ein Verlustschein aus einer Pfändung ausgestellt.",
+    },
+]
+
+KONKURS_TAETERSTELLUNG_ERLAEUTERUNGEN = {
+    "Schuldner": ("schuldner", "Der verurteilte Täter ist selbst die betriebene bzw. in Konkurs gefallene natürliche Person."),
+    "Organ": ("organ", "Verwaltungsrat, Geschäftsführer oder anderes formelles Organ der Gesellschaft, die in Konkurs fiel (Art. 29 StGB)."),
+    "faktisches Organ": ("organ", "Wer ohne formelle Organstellung tatsächlich die Geschäfte führt oder massgebend mitbestimmt."),
+    "Dritter": ("dritter", "Eine Person, die nicht Schuldner ist, aber zum Schaden der Gläubiger handelt (Art. 163/164 Ziff. 2 StGB)."),
+}
+
+KONKURS_VORSATZ_ERLAEUTERUNGEN = {
+    "eventualvorsatz": "Der Täter nimmt die Schädigung der Gläubiger bzw. die Überschuldung für möglich und "
+    "nimmt sie in Kauf.",
+    "direktvorsatz": "Der Täter will die Schädigung der Gläubiger oder weiss, dass sie eintritt.",
+}
+
+KONKURS_BEWEGGRUND_ERLAEUTERUNGEN = {
+    "Sanierungsversuch": "Der Täter wollte das Unternehmen retten, z.B. mit weiteren Mitteln, die er auf Kosten der Gläubiger einsetzte.",
+    "Selbstbegünstigung": "Der Täter handelte, um sich selbst zu bereichern oder Vermögen für sich zu sichern.",
+    "Firmenbestattung": "Die Gesellschaft sollte planmässig in Konkurs geschickt werden, um sich der Schulden zu entledigen.",
+    "fremdnützig": "Der Täter handelte zugunsten anderer, z.B. von Angehörigen oder einer Nachfolgegesellschaft.",
+}
+
+KONKURS_BEWEGGRUND_HINWEIS = (
+    "Bei Art. 163 und 164 StGB ist das finanzielle Motiv Teil des Tatbestands; dort ist nur «Firmenbestattung» "
+    "oder «fremdnützig» als Beweggrund erfasst. In vielen Urteilen äussert sich das Gericht nicht zum Beweggrund; "
+    "das Kriterium wiegt darum wenig."
+)
+
+KONKURS_BESONDERHEITEN_FRAGEN = {
+    "Gehilfenschaft": {
+        "schritt": "taeter",
+        "frage": "Wurde der Täter wegen Gehilfenschaft verurteilt?",
+        "text": "Wer zu einem Verbrechen oder Vergehen vorsätzlich Hilfe leistet, wird milder bestraft "
+        "(Art. 25 StGB).",
+    },
+    "Strafmilderung Zeitablauf (Art. 48 lit. e StGB)": {
+        "schritt": "taeter",
+        "frage": "Hat das Gericht die Strafe wegen Zeitablaufs gemildert?",
+        "text": "Das Gericht mildert die Strafe, wenn das Strafbedürfnis in Anbetracht der seit der Tat "
+        "verstrichenen Zeit deutlich vermindert ist und der Täter sich in dieser Zeit wohlverhalten hat "
+        "(Art. 48 lit. e StGB).",
+    },
+    "Einspannen Dritter/Angehöriger": {
+        "schritt": "taeter",
+        "frage": "Hat der Täter Dritte oder Angehörige in die Tat eingespannt?",
+        "text": "Der Täter setzt für die Tat Angehörige oder Dritte ein, z.B. als Strohleute oder "
+        "Empfänger verschobener Vermögenswerte.",
+    },
+}
+
+KONKURS_UEBRIGE_DELIKTE_ERLAEUTERUNG = (
+    "Gemeint sind alle Schuldsprüche ausser den Konkursdelikten (Art. 163–169 StGB) und ausser dem Delikt, "
+    "das bei einem «anderen Einsatzdelikt» die Einsatzstrafe trägt. Das sind z.B. Urkundenfälschung, "
+    "Betrug oder Steuerdelikte. Die Datenbank verdichtet sie zu einem Deliktsscore: +2 Punkte pro "
+    "Verbrechen (Strafandrohung über 3 Jahre Freiheitsstrafe), +1 Punkt pro Vergehen (bis 3 Jahre oder "
+    "Geldstrafe) und +1 Zusatzpunkt, wenn ein solches Delikt mehrfach begangen wurde. Übertretungen "
+    "(nur Busse) zählen nicht."
+)
+
+
+def _konkurs_artikel(name):
+    """Artikelnummer eines Konkursdelikt-Katalogwerts, z.B. «163 Ziff. 1, ...» -> «163»."""
+    return artikel_aus_name(name)
+
+
+def _uebriges_artikel(text):
+    """Artikel des ersten genannten Gesetzesartikels, z.B. «... (Art. 146 Abs. 1 StGB)» -> «146»."""
+    treffer = re.search(r"Art\.\s*(\d+\w*)", text or "")
+    return treffer.group(1) if treffer else ""
+
+
+def konkurs_schritte_erstellen():
+    """Optionen und Erläuterungen der Konkursdelikt-Schritte, aus dem Bestand abgeleitet."""
+    bestand = KonkursdeliktUrteil.objects.prefetch_related("asperationen__delikt")
+
+    anzahl_hd = {}
+    anzahl_uebriges = {}
+    weitere_artikel = {}  # Artikel -> (Name, Anzahl Urteile)
+    for urteil in bestand:
+        if urteil.hauptdelikt_id:
+            anzahl_hd[urteil.hauptdelikt.name] = anzahl_hd.get(urteil.hauptdelikt.name, 0) + 1
+        else:
+            artikel = _uebriges_artikel(urteil.einsatzdelikt_uebriges)
+            anzahl_uebriges[artikel] = anzahl_uebriges.get(artikel, 0) + 1
+    anzahl_uebrige_gesamt = sum(anzahl_uebriges.values())
+
+    hauptdelikte = []
+    for delikt in Konkursdelikt.objects.order_by("name"):
+        if not anzahl_hd.get(delikt.name):
+            continue
+        erlaeuterung = KONKURS_HAUPTDELIKT_ERLAEUTERUNGEN.get(delikt.name, {})
+        hauptdelikte.append(
+            {
+                "value": delikt.name,
+                "artikel": _konkurs_artikel(delikt.name),
+                "titel": erlaeuterung.get("titel", delikt.name),
+                "text": erlaeuterung.get("text", ""),
+                "strafrahmen": erlaeuterung.get("strafrahmen", ""),
+                "anzahl": anzahl_hd[delikt.name],
+            }
+        )
+
+    # Weitere (asperierte) Konkursdelikte: ein Eintrag je Artikel, Ziffern zusammengefasst
+    for delikt in Konkursdelikt.objects.order_by("name"):
+        artikel = _konkurs_artikel(delikt.name)
+        weitere_artikel.setdefault(artikel, delikt.name)
+    weitere = []
+    for artikel, name in sorted(weitere_artikel.items(), key=lambda e: int(e[0])):
+        erlaeuterung = KONKURS_HAUPTDELIKT_ERLAEUTERUNGEN.get(name, {})
+        titel = name.split(",", 1)[1].strip() if "," in name else name
+        # Bei Art. 163/164 gilt der Titel für Schuldner und Dritte
+        titel = titel.replace(" (Dritter)", "")
+        weitere.append(
+            {
+                "value": artikel,
+                "label": f"Art. {artikel} StGB – {titel}",
+                "text": erlaeuterung.get("text", ""),
+            }
+        )
+
+    uebriges_artikel = [
+        {
+            "value": artikel,
+            "label": f"Art. {artikel} StGB – {KONKURS_ARTIKEL_LABELS.get(artikel, 'anderes Delikt')}",
+            "anzahl": anzahl,
+        }
+        for artikel, anzahl in sorted(anzahl_uebriges.items(), key=lambda e: (-e[1], e[0]))
+        if artikel
+    ]
+
+    taeterstellungen = [
+        {"value": wert, "label": label, "gruppe": KONKURS_TAETERSTELLUNG_ERLAEUTERUNGEN[wert][0],
+         "text": KONKURS_TAETERSTELLUNG_ERLAEUTERUNGEN[wert][1]}
+        for wert, label in KonkursdeliktUrteil.TAETERSTELLUNG
+        if wert in KONKURS_TAETERSTELLUNG_ERLAEUTERUNGEN
+    ]
+    vorsatzformen = [
+        {"value": wert, "label": label, "text": KONKURS_VORSATZ_ERLAEUTERUNGEN[wert]}
+        for wert, label in KonkursdeliktUrteil.VORSATZFORM
+        if wert in KONKURS_VORSATZ_ERLAEUTERUNGEN
+    ]
+    beweggruende = [
+        {"value": wert, "label": label, "text": KONKURS_BEWEGGRUND_ERLAEUTERUNGEN[wert]}
+        for wert, label in KonkursdeliktUrteil.BEWEGGRUND
+        if wert in KONKURS_BEWEGGRUND_ERLAEUTERUNGEN
+    ]
+
+    besonderheiten = _besonderheiten_fragen(
+        set(Besonderheiten.objects.filter(konkursdelikte__isnull=False).values_list("name", flat=True)),
+        zusaetzliche=KONKURS_BESONDERHEITEN_FRAGEN,
+    )
+
+    return {
+        "einsatz_uebriges": KONKURS_EINSATZ_UEBRIGES,
+        "einsatz_uebriges_text": KONKURS_EINSATZ_UEBRIGES_TEXT,
+        "einsatz_uebriges_anzahl": anzahl_uebrige_gesamt,
+        "uebriges_artikel": uebriges_artikel,
+        "hauptdelikte": hauptdelikte,
+        "weitere_konkursdelikte": weitere,
+        "deliktssumme_text": KONKURS_DELIKTSSUMME_ERLAEUTERUNG,
+        "deliktsdauer_text": KONKURS_DELIKTSDAUER_ERLAEUTERUNG,
+        "vollstreckungsarten": KONKURS_VOLLSTRECKUNGSARTEN,
+        "taeterstellungen": taeterstellungen,
+        "vorsatzformen": vorsatzformen,
+        "beweggruende": beweggruende,
+        "beweggrund_text": KONKURS_BEWEGGRUND_HINWEIS,
+        "uebrige_delikte_text": KONKURS_UEBRIGE_DELIKTE_ERLAEUTERUNG,
+        "besonderheiten": besonderheiten,
+    }
+
+
+def konkurs_urteile_erstellen():
+    """Normalisiert die Konkursdelikt-Urteile für die clientseitige Bewertung."""
+    urteile = (
+        KonkursdeliktUrteil.objects.select_related("hauptdelikt")
+        .prefetch_related("besonderheiten", "asperationen__delikt")
+        .order_by("-urteilsdatum", "-pk")
+    )
+    datensaetze = []
+    for urteil in urteile:
+        konkurs_einsatz = urteil.hauptdelikt_id is not None
+        weitere = sorted({_konkurs_artikel(a.delikt.name) for a in urteil.asperationen.all()}, key=int)
+        datensaetze.append(
+            {
+                **_grundfelder(urteil, "konkursurteil_detail", "konkurs"),
+                "einsatz": urteil.hauptdelikt.name if konkurs_einsatz else KONKURS_EINSATZ_UEBRIGES,
+                "einsatz_label": urteil.einsatzdelikt_anzeige,
+                "einsatz_artikel": _konkurs_artikel(urteil.hauptdelikt.name)
+                if konkurs_einsatz
+                else _uebriges_artikel(urteil.einsatzdelikt_uebriges),
+                "mehrfach": urteil.hauptdelikt_mehrfach,
+                "deliktssumme": urteil.hauptdelikt_deliktssumme,
+                "deliktsdauer": urteil.hauptdelikt_deliktsdauer_in_monaten,
+                "anzahl_gesellschaften": urteil.anzahl_gesellschaften,
+                "weitere_artikel": weitere,
+                "buchfuehrung_fehlt": urteil.buchfuehrung_fehlt_vollstaendig,
+                "vollstreckungsart": urteil.vollstreckungsart,
+                "taeterstellung": urteil.taeterstellung,
+                "taeterstellung_label": urteil.get_taeterstellung_display(),
+                "vorsatzform": urteil.vorsatzform,
+                "vorsatzform_label": urteil.get_vorsatzform_display(),
+                "beweggrund": urteil.beweggrund,
+                "beweggrund_label": urteil.get_beweggrund_display(),
+                "konstrukt": urteil.konstrukt_machenschaften,
+                "notlage": urteil.notlage_oder_sucht,
+                "untergeordnet": urteil.untergeordnete_rolle,
+            }
+        )
+    return datensaetze

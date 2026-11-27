@@ -65,6 +65,8 @@ from .filterspec import (
     KONKURSDELIKT_FILTER_CONFIG,
 )
 from .praejudizfinder import (
+    konkurs_schritte_erstellen,
+    konkurs_urteile_erstellen,
     gewalt_schritte_erstellen,
     gewalt_urteile_erstellen,
     sexual_schritte_erstellen,
@@ -2472,11 +2474,21 @@ def praejudizen_finden_gewalt(request):
     return render(request, "database/praejudizen_finden_gewalt.html", context)
 
 
+def praejudizen_finden_konkurs(request):
+    """Geführte Präjudiziensuche für Konkursdelikte, siehe database/praejudizfinder.py."""
+    context = {
+        "schritte": konkurs_schritte_erstellen(),
+        "urteile": konkurs_urteile_erstellen(),
+    }
+    return render(request, "database/praejudizen_finden_konkurs.html", context)
+
+
 # Deliktsarten der geführten Präjudiziensuche, deren Zusammenfassung beim
 # Aufklappen einer Ergebniskarte nachgeladen werden kann
 PRAEJUDIZFINDER_MODELLE = {
     "sexual": SexualdeliktUrteil,
     "gewalt": GewaltdeliktUrteil,
+    "konkurs": KonkursdeliktUrteil,
 }
 
 

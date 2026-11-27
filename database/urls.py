@@ -123,6 +123,11 @@ urlpatterns = [
         name="praejudizen_finden_gewalt",
     ),
     path(
+        "praejudizen_finden/konkursdelikte",
+        views.praejudizen_finden_konkurs,
+        name="praejudizen_finden_konkurs",
+    ),
+    path(
         "praejudizen_finden/<str:art>/<int:pk>/zusammenfassung",
         views.praejudiz_zusammenfassung,
         name="praejudiz_zusammenfassung",

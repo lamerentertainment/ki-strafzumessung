@@ -1257,6 +1257,55 @@ class PraejudizenFindenGewaltTest(TestCase):
         "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
     }
 )
+class PraejudizenFindenKonkursTest(TestCase):
+    def setUp(self):
+        from .models import Konkursdelikt, KonkursdeliktAsperation, KonkursdeliktUrteil
+
+        kanton = Kanton.objects.create(abk="ZH")
+        misswirtschaft = Konkursdelikt.objects.get(name="165, Misswirtschaft")
+        buchfuehrung = Konkursdelikt.objects.get(name="166, Unterlassung der Buchführung")
+        self.urteil = KonkursdeliktUrteil.objects.create(
+            fall_nr="SB250001", kanton=kanton, hauptdelikt=misswirtschaft,
+            hauptdelikt_deliktssumme=200000, buchfuehrung_fehlt_vollstaendig=True,
+        )
+        KonkursdeliktAsperation.objects.create(urteil=self.urteil, delikt=buchfuehrung)
+        KonkursdeliktUrteil.objects.create(
+            fall_nr="SB250002", kanton=kanton, einsatzdelikt_uebriges="gewerbsmässiger Betrug (Art. 146 Abs. 1 und 2 StGB)",
+        )
+
+    def test_schritte(self):
+        from .praejudizfinder import konkurs_schritte_erstellen
+
+        schritte = konkurs_schritte_erstellen()
+        self.assertEqual([d["value"] for d in schritte["hauptdelikte"]], ["165, Misswirtschaft"])
+        self.assertIn("5 Jahren", schritte["hauptdelikte"][0]["strafrahmen"])
+        # Katalog: ein Eintrag je Artikel, Schuldner und Dritter zusammengefasst
+        weitere = [w["value"] for w in schritte["weitere_konkursdelikte"]]
+        self.assertEqual(weitere, ["163", "164", "165", "166", "167", "169"])
+        self.assertEqual(schritte["uebriges_artikel"][0]["value"], "146")
+        self.assertEqual(schritte["einsatz_uebriges_anzahl"], 1)
+
+    def test_ansicht_und_zusammenfassung(self):
+        antwort = self.client.get(reverse("praejudizen_finden_konkurs"))
+        self.assertEqual(antwort.status_code, 200)
+        self.assertContains(antwort, "praejudizfinder_konkurs.js")
+        urteile = {u["fall_nr"]: u for u in antwort.context["urteile"]}
+        self.assertEqual(urteile["SB250001"]["weitere_artikel"], ["166"])
+        self.assertEqual(urteile["SB250001"]["einsatz_artikel"], "165")
+        self.assertEqual(urteile["SB250002"]["einsatz"], "uebriges")
+        self.assertEqual(urteile["SB250002"]["einsatz_artikel"], "146")
+        self.assertEqual(urteile["SB250001"]["url"], reverse("konkursurteil_detail", args=[self.urteil.pk]))
+        zf = self.client.get(reverse("praejudiz_zusammenfassung", args=["konkurs", self.urteil.pk]))
+        self.assertEqual(zf.status_code, 200)
+        self.assertContains(self.client.get(reverse("homepage")), reverse("praejudizen_finden_konkurs"))
+
+
+@override_settings(
+    STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
+)
 class GewaltRidgeAuswertungTest(TestCase):
     """Ridge-Auswertung der Gewaltdelikte (GEWALT_KONFIG in database/ridge_auswertung.py)."""
 

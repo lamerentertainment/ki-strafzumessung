@@ -36,17 +36,37 @@ Die Deliktszeile je Treffer liefert trefferZeile() der spezifischen Komponente.
     darauf stützen.
   </p>
 
+  <div class="d-flex align-items-center gap-2 flex-wrap mb-2 small" x-show="treffer.length">
+    <span class="text-body-secondary">Median, Spanne und Vollzug berechnen für:</span>
+    <div class="btn-group btn-group-sm" role="group" aria-label="Grundlage der Kennzahlen">
+      <button type="button" class="btn"
+              :class="kennzahlenBasisAktiv === 'angezeigt' ? 'btn-primary' : 'btn-outline-primary'"
+              :aria-pressed="kennzahlenBasisAktiv === 'angezeigt'"
+              @click="kennzahlenBasis = 'angezeigt'">
+        angezeigte Urteile (<span x-text="treffer.length"></span>)
+      </button>
+      <button type="button" class="btn"
+              :class="kennzahlenBasisAktiv === 'aehnlich' ? 'btn-primary' : 'btn-outline-primary'"
+              :aria-pressed="kennzahlenBasisAktiv === 'aehnlich'"
+              :disabled="!sehrAehnlich"
+              :title="sehrAehnlich ? '' : 'Kein Urteil erreicht 80 % Ähnlichkeit.'"
+              @click="kennzahlenBasis = 'aehnlich'">
+        ab 80 % Ähnlichkeit (<span x-text="sehrAehnlich"></span>)
+      </button>
+    </div>
+  </div>
+
   <div class="pf-kennzahlen row g-2 mb-3" x-show="treffer.length">
     <div class="col-6 col-md-3">
       <div class="pf-kennzahl" tabindex="0"
-           :data-tt="`Mittlerer Wert der Strafen der ${treffer.length} angezeigten Urteile: Die Hälfte liegt darunter, die Hälfte darüber.\nGeldstrafen sind eingerechnet: 30 Tagessätze = 1 Monat Freiheitsstrafe (Art. 34 i.V.m. Art. 36 StGB)${kennzahlen.anzahlGs ? ` – hier ${kennzahlen.anzahlGs} von ${kennzahlen.anzahlStrafmasse}` : ''}.\nNicht eingerechnet: lebenslängliche Freiheitsstrafen und Bussen.`">
+           :data-tt="`Mittlerer Wert der Strafen der ${kennzahlenBezeichnung}: Die Hälfte liegt darunter, die Hälfte darüber.\nGeldstrafen sind eingerechnet: 30 Tagessätze = 1 Monat Freiheitsstrafe (Art. 34 i.V.m. Art. 36 StGB)${kennzahlen.anzahlGs ? ` – hier ${kennzahlen.anzahlGs} von ${kennzahlen.anzahlStrafmasse}` : ''}.\nNicht eingerechnet: lebenslängliche Freiheitsstrafen und Bussen.`">
         <div class="pf-kennzahl-wert" x-text="medianAnzeige(kennzahlen.median)"></div>
         <div class="pf-kennzahl-label">Median Strafmass<span x-show="kennzahlen.anzahlGs"> (inkl. Geldstrafen)</span></div>
       </div>
     </div>
     <div class="col-6 col-md-3">
       <div class="pf-kennzahl" tabindex="0"
-           :data-tt="`Mildeste und strengste Strafe der ${treffer.length} angezeigten Urteile, je in der ausgesprochenen Einheit (Mt. = Monate Freiheitsstrafe, TS = Tagessätze Geldstrafe).\nVerglichen wird nach Strafmass mit 30 Tagessätzen = 1 Monat.\nNicht eingerechnet: lebenslängliche Freiheitsstrafen und Bussen.`">
+           :data-tt="`Mildeste und strengste Strafe der ${kennzahlenBezeichnung}, je in der ausgesprochenen Einheit (Mt. = Monate Freiheitsstrafe, TS = Tagessätze Geldstrafe).\nVerglichen wird nach Strafmass mit 30 Tagessätzen = 1 Monat.\nNicht eingerechnet: lebenslängliche Freiheitsstrafen und Bussen.`">
         <div class="pf-kennzahl-wert">
           <span x-text="kennzahlen.min ? kennzahlen.min.anzeige : '–'"></span>–<span x-text="kennzahlen.max ? kennzahlen.max.anzeige : '–'"></span>
         </div>
@@ -61,12 +81,12 @@ Die Deliktszeile je Treffer liefert trefferZeile() der spezifischen Komponente.
             <template x-for="v in ['0', '1', '2']" :key="v">
               <span class="badge" tabindex="0"
                     :class="vollzugKlasse({hauptsanktion: gruppe.code, vollzug: v})"
-                    :data-tt="`${gruppe.anzahl[v]} der angezeigten Urteile: ${gruppe.label}, ${{'0': 'bedingt', '1': 'teilbedingt', '2': 'unbedingt'}[v]}.\n` + vollzugTooltip(v)"
+                    :data-tt="`${gruppe.anzahl[v]} der ${kennzahlenBezeichnung}: ${gruppe.label}, ${{'0': 'bedingt', '1': 'teilbedingt', '2': 'unbedingt'}[v]}.\n` + vollzugTooltip(v)"
                     x-text="gruppe.anzahl[v] + ' ' + {'0': 'bedingt', '1': 'teilbedingt', '2': 'unbedingt'}[v]"></span>
             </template>
           </div>
         </template>
-        <div class="pf-kennzahl-label">Vollzug der <span x-text="treffer.length"></span> angezeigten Urteile – Farben wie im Strafmasshistogramm der Datenbank</div>
+        <div class="pf-kennzahl-label">Vollzug der <span x-text="kennzahlenBezeichnung"></span> – Farben wie im Strafmasshistogramm der Datenbank</div>
       </div>
     </div>
   </div>

@@ -33,6 +33,8 @@
 const PF_LEBENSLAENGLICH = 999;
 // Umrechnung Geldstrafe -> Freiheitsstrafe für Median und Spanne
 const PF_TAGESSAETZE_PRO_MONAT = 30;
+// Schwelle für «sehr ähnliche» Urteile (Seitenleiste, Kennzahlen-Umschalter)
+const PF_SEHR_AEHNLICH = 0.8;
 
 // Antworten, die die Basis auswertet (gemeinsameKriterien/-Antworten)
 const PF_BASIS_ANTWORTEN = () => ({
@@ -72,13 +74,14 @@ function pfBase64urlDekodieren(text) {
 }
 
 // Nur Antworten, die vom Ausgangszustand abweichen, kommen in den Link
-function pfAntwortenKodieren(antworten, leer, anzahlTreffer) {
+function pfAntwortenKodieren(antworten, leer, anzahlTreffer, kennzahlenBasis) {
   const abweichend = {};
   for (const [feld, wert] of Object.entries(antworten)) {
     if (JSON.stringify(wert) !== JSON.stringify(leer[feld])) abweichend[feld] = wert;
   }
   const nutzlast = { v: 1, d: new Date().toISOString().slice(0, 10), a: abweichend };
   if (anzahlTreffer !== 10) nutzlast.n = anzahlTreffer;
+  if (kennzahlenBasis === "aehnlich") nutzlast.k = kennzahlenBasis;
   return pfBase64urlKodieren(JSON.stringify(nutzlast));
 }
 
@@ -114,6 +117,7 @@ function pfAntwortenAusLink(hash, leer) {
   return {
     antworten,
     anzahlTreffer: n > 0 && n <= 1000 ? n : 10,
+    kennzahlenBasis: nutzlast.k === "aehnlich" ? "aehnlich" : "angezeigt",
     datum: /^\d{4}-\d{2}-\d{2}$/.test(nutzlast.d || "") ? nutzlast.d : null,
   };
 }
@@ -141,6 +145,7 @@ function praejudizfinderKomponente(spezifisch) {
     if (geteilt) {
       komponente.a = geteilt.antworten;
       komponente.anzahlTreffer = geteilt.anzahlTreffer;
+      komponente.kennzahlenBasis = geteilt.kennzahlenBasis;
       komponente.geteiltAm = geteilt.datum || "";
       komponente.schritt = komponente.schritte.length - 1;
       // Fragment entfernen: Ändert der Empfänger Antworten, soll die
@@ -157,6 +162,8 @@ function praejudizfinderBasis(schritteId, urteileId) {
     urteile: JSON.parse(document.getElementById(urteileId).textContent),
     schritt: 0,
     anzahlTreffer: 10,
+    // Grundlage von Median, Spanne und Vollzug: "angezeigt" | "aehnlich" (ab 80 %)
+    kennzahlenBasis: "angezeigt",
     // Besonderheiten, die die spezifische Komponente als eigenes Kriterium
     // bewertet und die darum nicht nochmals in gemeinsameKriterien zählen
     besonderheitenSeparat: [],
@@ -198,6 +205,7 @@ function praejudizfinderBasis(schritteId, urteileId) {
     neuStarten() {
       this.a = this.leereAntworten();
       this.anzahlTreffer = 10;
+      this.kennzahlenBasis = "angezeigt";
       this.schritt = 0;
       this.geteiltAm = null;
       this.linkStatus = "";
@@ -207,7 +215,7 @@ function praejudizfinderBasis(schritteId, urteileId) {
     // --- Teilen per Link -------------------------------------------------------
 
     get teilenLink() {
-      const kodiert = pfAntwortenKodieren(this.a, this.leereAntworten(), this.anzahlTreffer);
+      const kodiert = pfAntwortenKodieren(this.a, this.leereAntworten(), this.anzahlTreffer, this.kennzahlenBasisAktiv);
       return window.location.origin + window.location.pathname + PF_LINK_PRAEFIX + kodiert;
     },
     get geteiltAmAnzeige() {
@@ -421,17 +429,36 @@ function praejudizfinderBasis(schritteId, urteileId) {
     get treffer() {
       return this.bewertet.slice(0, this.anzahlTreffer);
     },
+    get sehrAehnlichListe() {
+      return this.bewertet.filter((b) => b.aehnlichkeit >= PF_SEHR_AEHNLICH);
+    },
     get sehrAehnlich() {
-      return this.bewertet.filter((b) => b.aehnlichkeit >= 0.8).length;
+      return this.sehrAehnlichListe.length;
     },
 
-    // Kennzahlen der angezeigten Treffer. Median und Spanne umfassen Freiheits-
+    // Grundlage der Kennzahlen: die angezeigten Treffer oder alle Urteile ab
+    // 80 % Ähnlichkeit. Erreicht kein Urteil 80 %, gelten die angezeigten.
+    get kennzahlenBasisAktiv() {
+      return this.kennzahlenBasis === "aehnlich" && this.sehrAehnlich > 0 ? "aehnlich" : "angezeigt";
+    },
+    get kennzahlenUrteile() {
+      return this.kennzahlenBasisAktiv === "aehnlich" ? this.sehrAehnlichListe : this.treffer;
+    },
+    get kennzahlenBezeichnung() {
+      const n = this.kennzahlenUrteile.length;
+      return this.kennzahlenBasisAktiv === "aehnlich"
+        ? `${n} Urteile mit mind. 80 % Ähnlichkeit`
+        : `${n} angezeigten Urteile`;
+    },
+
+    // Kennzahlen der gewählten Urteile (kennzahlenUrteile). Median und Spanne umfassen Freiheits-
     // und Geldstrafen, umgerechnet mit 30 Tagessätzen = 1 Monat (Art. 34 i.V.m.
     // Art. 36 StGB: ein Tagessatz entspricht einem Tag Freiheitsstrafe; gleich
     // wie _strafmass_sortierschluessel in filterspec.py). Nicht eingerechnet
     // sind lebenslängliche Freiheitsstrafen und Bussen (Höhe nicht erfasst).
     get kennzahlen() {
-      const strafmasse = this.treffer
+      const urteile = this.kennzahlenUrteile;
+      const strafmasse = urteile
         .map((b) => this.strafmass(b.u))
         .filter((x) => x !== null)
         .sort((x, y) => x.monate - y.monate);
@@ -446,7 +473,7 @@ function praejudizfinderBasis(schritteId, urteileId) {
         { code: "0", label: "Freiheitsstrafe", anzahl: { "0": 0, "1": 0, "2": 0 } },
         { code: "1", label: "Geldstrafe", anzahl: { "0": 0, "1": 0, "2": 0 } },
       ];
-      this.treffer.forEach((b) => {
+      urteile.forEach((b) => {
         const gruppe = vollzug.find((g) => g.code === b.u.hauptsanktion);
         if (gruppe && b.u.vollzug in gruppe.anzahl) gruppe.anzahl[b.u.vollzug]++;
       });

@@ -1350,6 +1350,8 @@ class GewaltRidgeAuswertungTest(TestCase):
         antwort = self.client.get(reverse("ridge_auswertung", args=["gewalt"]))
         self.assertEqual(antwort.status_code, 200)
         self.assertContains(antwort, "Gewaltdelikte: Ridge-Regression")
-        self.assertContains(antwort, "PF_GEWALT_GEWICHTE")
+        # Seit 0561515 nennt die Seite die JS-Konstante nicht mehr, sondern
+        # verweist auf die allgemeinverständliche Methodenerklärung
+        self.assertContains(antwort, 'href="#methode"')
         self.assertContains(antwort, reverse("praejudizen_finden_gewalt"))
         self.assertEqual(self.client.get("/ridge_auswertung/vermoegen").status_code, 404)
